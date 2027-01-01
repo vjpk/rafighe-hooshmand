@@ -29,16 +29,11 @@ jobs:
           find . -name "*.aar" -exec cp {} app/libs/ \;
           if [ -d "jniLibs" ]; then cp -r jniLibs/* app/src/main/jniLibs/; fi
           rm -rf sherpa-onnx.tar.bz2
-          curl -fSL -o app/src/main/java/com/k2fsa/sherpa/onnx/Tts.kt "https://raw.githubusercontent.com/k2-fsa/sherpa-onnx/v1.10.28/sherpa-onnx/kotlin-api/Tts.kt"
+          git clone --depth 1 --branch v1.10.28 https://github.com/k2-fsa/sherpa-onnx.git temp_sherpa
+          find temp_sherpa/sherpa-onnx/kotlin-api -name "*.kt" -exec cp {} app/src/main/java/com/k2fsa/sherpa/onnx/ \; || true
+          find temp_sherpa/android -name "Tts.kt" -exec cp {} app/src/main/java/com/k2fsa/sherpa/onnx/ \; || true
+          rm -rf temp_sherpa
           ls -lh app/libs/ app/src/main/java/com/k2fsa/sherpa/onnx/
-          
-          curl -fSL -o sherpa-onnx.tar.bz2 "https://github.com/k2-fsa/sherpa-onnx/releases/download/v1.10.28/sherpa-onnx-v1.10.28-android.tar.bz2"
-          tar -xjf sherpa-onnx.tar.bz2
-          find . -name "*.jar" -exec cp {} app/libs/ \;
-          find . -name "*.aar" -exec cp {} app/libs/ \;
-          if [ -d "jniLibs" ]; then cp -r jniLibs/* app/src/main/jniLibs/; fi
-          rm -rf sherpa-onnx.tar.bz2
-          ls -lh app/libs/
 
       - name: Download Persian Piper Model (fa_IR-amir-medium)
         run: |
