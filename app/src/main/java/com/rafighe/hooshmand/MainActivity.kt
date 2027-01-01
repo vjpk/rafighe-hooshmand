@@ -81,7 +81,8 @@ class MainActivity : AppCompatActivity() {
                 copyAssetFolder("model", modelDir)
             }
 
-            val modelFile = File(modelDir, "fa_IR-amir-medium.onnx")
+            val modelFile = File(modelDir, "fa_IR-magnoliasis-medium.onnx")
+         
             val tokensFile = File(modelDir, "tokens.txt")
             val espeakDir = File(modelDir, "espeak-ng-data")
 
