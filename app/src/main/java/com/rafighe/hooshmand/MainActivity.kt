@@ -13,6 +13,7 @@ import android.webkit.WebChromeClient
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
@@ -108,9 +109,15 @@ class MainActivity : AppCompatActivity() {
             val ttsConfig = OfflineTtsConfig(model = modelConfig)
             tts = OfflineTts(assetManager = null, config = ttsConfig)
             isTtsReady = true
+            runOnUiThread {
+                Toast.makeText(this, "TTS Ready!", Toast.LENGTH_LONG).show()
+            }
         } catch (e: Throwable) {
             e.printStackTrace()
             isTtsReady = false
+            runOnUiThread {
+                Toast.makeText(this, "TTS Error: ${e.message}", Toast.LENGTH_LONG).show()
+            }
         }
     }
 
@@ -134,6 +141,9 @@ class MainActivity : AppCompatActivity() {
     inner class AndroidTTSBridge {
         @JavascriptInterface
         fun speak(text: String) {
+            runOnUiThread {
+                Toast.makeText(this@MainActivity, "Speak: $text (ready=$isTtsReady)", Toast.LENGTH_SHORT).show()
+            }
             if (!isTtsReady || tts == null || text.isBlank()) return
 
             thread {
