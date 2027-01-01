@@ -73,30 +73,30 @@ class MainActivity : AppCompatActivity() {
         // پل ارتباطی بین فایل HTML و اندروید
         webView.addJavascriptInterface(AndroidTTSBridge(), "AndroidTTS")
 
-        // بارگذاری بازی از پوشه assets
+        // بارگذاری برنامه از پوشه assets
         webView.loadUrl("file:///android_asset/index.html")
     }
 
     private fun initOfflineTts() {
         try {
             val modelDir = File(filesDir, "model")
-            if (!modelDir.exists()) modelDir.mkdirs()
+            if (!modelDir.exists()) {
+                copyAssetFolder("model", modelDir)
+            }
 
             val modelFile = File(modelDir, "fa_IR-amir-medium.onnx")
-            val jsonFile = File(modelDir, "fa_IR-amir-medium.onnx.json")
+            val tokensFile = File(modelDir, "tokens.txt")
+            val espeakDir = File(modelDir, "espeak-ng-data")
 
-            // کپی کردن مدل از assets به حافظه داخلی در صورت وجود نداشتن
-            if (!modelFile.exists()) {
-                copyAssetToFile("model/fa_IR-amir-medium.onnx", modelFile)
-            }
-            if (!jsonFile.exists()) {
-                copyAssetToFile("model/fa_IR-amir-medium.onnx.json", jsonFile)
+            if (!modelFile.exists() || !tokensFile.exists() || !espeakDir.exists()) {
+                modelDir.deleteRecursively()
+                copyAssetFolder("model", modelDir)
             }
 
             val vitsConfig = OfflineTtsVitsModelConfig(
                 model = modelFile.absolutePath,
-                tokens = "",
-                dataDir = modelDir.absolutePath
+                tokens = tokensFile.absolutePath,
+                dataDir = espeakDir.absolutePath
             )
 
             val modelConfig = OfflineTtsModelConfig(
@@ -108,15 +108,25 @@ class MainActivity : AppCompatActivity() {
             val ttsConfig = OfflineTtsConfig(model = modelConfig)
             tts = OfflineTts(assetManager = null, config = ttsConfig)
             isTtsReady = true
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
             e.printStackTrace()
+            isTtsReady = false
         }
     }
 
-    private fun copyAssetToFile(assetPath: String, outFile: File) {
-        assets.open(assetPath).use { input ->
-            FileOutputStream(outFile).use { output ->
-                input.copyTo(output)
+    private fun copyAssetFolder(assetPath: String, outDir: File) {
+        val list = assets.list(assetPath) ?: return
+        if (list.isEmpty()) {
+            outDir.parentFile?.mkdirs()
+            assets.open(assetPath).use { input ->
+                FileOutputStream(outDir).use { output ->
+                    input.copyTo(output)
+                }
+            }
+        } else {
+            if (!outDir.exists()) outDir.mkdirs()
+            for (name in list) {
+                copyAssetFolder("$assetPath/$name", File(outDir, name))
             }
         }
     }
@@ -129,9 +139,10 @@ class MainActivity : AppCompatActivity() {
             thread {
                 try {
                     stop()
-                    val audio = tts!!.generate(text = text, sid = 0, speed = 1.0f)
+                    val audio = tts?.generate(text = text, sid = 0, speed = 1.0f) ?: return@thread
                     val sampleRate = audio.sampleRate
                     val samples = audio.samples
+                    if (samples.isEmpty()) return@thread
 
                     val minBufferSize = AudioTrack.getMinBufferSize(
                         sampleRate,
@@ -159,7 +170,7 @@ class MainActivity : AppCompatActivity() {
 
                     audioTrack?.write(samples, 0, samples.size, AudioTrack.WRITE_BLOCKING)
                     audioTrack?.play()
-                } catch (e: Exception) {
+                } catch (e: Throwable) {
                     e.printStackTrace()
                 }
             }
@@ -171,7 +182,7 @@ class MainActivity : AppCompatActivity() {
                 audioTrack?.stop()
                 audioTrack?.release()
                 audioTrack = null
-            } catch (_: Exception) {
+            } catch (_: Throwable) {
             }
         }
     }
@@ -182,7 +193,7 @@ class MainActivity : AppCompatActivity() {
             audioTrack?.release()
             audioTrack = null
             tts?.release()
-        } catch (_: Exception) {
+        } catch (_: Throwable) {
         }
         super.onDestroy()
     }
