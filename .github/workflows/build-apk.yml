@@ -39,16 +39,26 @@ jobs:
         run: |
           rm -rf app/src/main/assets/model
           mkdir -p app/src/main/assets/model
-          # دریافت پوشه espeak-ng-data و tokens.txt از پکیج آماده فارسی
+          # دریافت پوشه espeak-ng-data از پکیج آماده فارسی
           curl -fSL -o model.tar.bz2 "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-fa_IR-amir-medium.tar.bz2"
           tar -xjf model.tar.bz2
           cp -r vits-piper-fa_IR-amir-medium/* app/src/main/assets/model/
           rm -rf model.tar.bz2 vits-piper-fa_IR-amir-medium
-          # حذف کامل هر مدل onnx قبلی و دانلود فقط مدل زن (magnoliasis)
+          # حذف مدل امیر و دانلود مدل زن (magnoliasis)
           rm -f app/src/main/assets/model/*.onnx
           rm -f app/src/main/assets/model/*.onnx.json
           curl -fSL -o app/src/main/assets/model/fa_IR-magnoliasis-medium.onnx "https://huggingface.co/rhasspy/piper-voices/resolve/main/fa/fa_IR/magnoliasis/medium/fa_IR-magnoliasis-medium.onnx"
           curl -fSL -o app/src/main/assets/model/fa_IR-magnoliasis-medium.onnx.json "https://huggingface.co/rhasspy/piper-voices/resolve/main/fa/fa_IR/magnoliasis/medium/fa_IR-magnoliasis-medium.onnx.json"
+          # تولید دقیق tokens.txt مستقیم از روی فایل json خود مدل زن
+          python3 -c "
+          import json
+          with open('app/src/main/assets/model/fa_IR-magnoliasis-medium.onnx.json', 'r', encoding='utf-8') as f:
+              data = json.load(f)
+          id_map = data['phoneme_id_map']
+          with open('app/src/main/assets/model/tokens.txt', 'w', encoding='utf-8') as out:
+              for token, ids in sorted(id_map.items(), key=lambda x: x[1][0]):
+                  out.write(f'{token} {ids[0]}\n')
+          "
           ls -lh app/src/main/assets/model/
 
       - name: Build Debug APK
