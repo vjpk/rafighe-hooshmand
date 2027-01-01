@@ -13,7 +13,6 @@ import android.webkit.WebChromeClient
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
-import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
@@ -28,13 +27,11 @@ import kotlin.concurrent.thread
 class MainActivity : AppCompatActivity() {
 
     private lateinit var webView: WebView
-    private val audioLock = Any()
     private var audioTrack: AudioTrack? = null
     private var tts: OfflineTts? = null
-    @Volatile
     private var isTtsReady = false
     @Volatile
-    private var speakSessionId = 0
+    private var isStopped = false
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -77,20 +74,18 @@ class MainActivity : AppCompatActivity() {
         webView.loadUrl("file:///android_asset/index.html")
     }
 
-    private fun showToast(msg: String) {
-        runOnUiThread {
-            Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
-        }
-    }
-
     private fun initOfflineTts() {
         try {
             val modelDir = File(filesDir, "model")
+            if (!modelDir.exists()) {
+                copyAssetFolder("model", modelDir)
+            }
+
             val modelFile = File(modelDir, "fa_IR-amir-medium.onnx")
             val tokensFile = File(modelDir, "tokens.txt")
             val espeakDir = File(modelDir, "espeak-ng-data")
 
-            if (!modelDir.exists() || !modelFile.exists() || !tokensFile.exists() || !espeakDir.exists()) {
+            if (!modelFile.exists() || !tokensFile.exists() || !espeakDir.exists()) {
                 modelDir.deleteRecursively()
                 copyAssetFolder("model", modelDir)
             }
@@ -103,7 +98,7 @@ class MainActivity : AppCompatActivity() {
 
             val modelConfig = OfflineTtsModelConfig(
                 vits = vitsConfig,
-                numThreads = 2,
+                numThreads = 4,
                 debug = false
             )
 
@@ -113,7 +108,6 @@ class MainActivity : AppCompatActivity() {
         } catch (e: Throwable) {
             e.printStackTrace()
             isTtsReady = false
-            showToast("TTS Init Error: ${e.message}")
         }
     }
 
@@ -134,42 +128,26 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun releaseAudioTrackLocked() {
-        try {
-            audioTrack?.pause()
-            audioTrack?.flush()
-            audioTrack?.stop()
-        } catch (_: Throwable) {
-        }
-        try {
-            audioTrack?.release()
-        } catch (_: Throwable) {
-        }
-        audioTrack = null
-    }
-
     inner class AndroidTTSBridge {
         @JavascriptInterface
         fun speak(text: String, speed: Float = 1.0f, pitch: Float = 1.0f) {
             if (!isTtsReady || tts == null || text.isBlank()) return
 
-            val currentSession = ++speakSessionId
-
             thread {
                 try {
+                    stop()
+                    isStopped = false
+
                     val safeSpeed = speed.coerceIn(0.5f, 2.0f)
                     val safePitch = pitch.coerceIn(0.8f, 1.8f)
+                    val baseSampleRate = tts?.sampleRate() ?: 22050
+                    val playbackSampleRate = (baseSampleRate * safePitch).toInt()
 
-                    val audio = tts?.generate(
-                        text = text,
-                        sid = 0,
-                        speed = safeSpeed
-                    ) ?: return@thread
-
-                    if (currentSession != speakSessionId || audio.samples.isEmpty()) return@thread
-
-                    val playbackSampleRate = (audio.sampleRate * safePitch).toInt()
-                    val bufferSizeInBytes = audio.samples.size * 4
+                    val minBufferSize = AudioTrack.getMinBufferSize(
+                        playbackSampleRate,
+                        AudioFormat.CHANNEL_OUT_MONO,
+                        AudioFormat.ENCODING_PCM_FLOAT
+                    )
 
                     val track = AudioTrack.Builder()
                         .setAudioAttributes(
@@ -185,42 +163,53 @@ class MainActivity : AppCompatActivity() {
                                 .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
                                 .build()
                         )
-                        .setBufferSizeInBytes(bufferSizeInBytes)
-                        .setTransferMode(AudioTrack.MODE_STATIC)
+                        .setBufferSizeInBytes(maxOf(minBufferSize * 2, 16384))
+                        .setTransferMode(AudioTrack.MODE_STREAM)
                         .build()
 
-                    synchronized(audioLock) {
-                        if (currentSession != speakSessionId) {
-                            track.release()
-                            return@thread
+                    audioTrack = track
+                    track.play()
+
+                    tts?.generateWithCallback(
+                        text = text,
+                        sid = 0,
+                        speed = safeSpeed
+                    ) { samples ->
+                        if (isStopped) {
+                            0
+                        } else {
+                            if (samples.isNotEmpty()) {
+                                track.write(samples, 0, samples.size, AudioTrack.WRITE_BLOCKING)
+                            }
+                            1
                         }
-                        releaseAudioTrackLocked()
-                        audioTrack = track
-                        track.write(audio.samples, 0, audio.samples.size, AudioTrack.WRITE_BLOCKING)
-                        track.play()
                     }
                 } catch (e: Throwable) {
                     e.printStackTrace()
-                    showToast("Speak Error: ${e.message}")
                 }
             }
         }
 
         @JavascriptInterface
         fun stop() {
-            speakSessionId++
-            synchronized(audioLock) {
-                releaseAudioTrackLocked()
+            isStopped = true
+            try {
+                audioTrack?.pause()
+                audioTrack?.flush()
+                audioTrack?.stop()
+                audioTrack?.release()
+                audioTrack = null
+            } catch (_: Throwable) {
             }
         }
     }
 
     override fun onDestroy() {
-        speakSessionId++
-        synchronized(audioLock) {
-            releaseAudioTrackLocked()
-        }
+        isStopped = true
         try {
+            audioTrack?.stop()
+            audioTrack?.release()
+            audioTrack = null
             tts?.release()
         } catch (_: Throwable) {
         }
