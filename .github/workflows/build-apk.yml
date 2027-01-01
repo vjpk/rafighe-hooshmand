@@ -22,7 +22,7 @@ jobs:
       - name: Download Sherpa-ONNX Android AAR
         run: |
           mkdir -p app/libs
-          curl -L -o app/libs/sherpa-onnx.aar "https://github.com/k2-fsa/sherpa-onnx/releases/download/v1.10.28/sherpa-onnx-v1.10.28-android.aar" || true
+          curl -L -o app/libs/sherpa-onnx.aar "https://github.com/k2-fsa/sherpa-onnx/releases/download/v1.10.28/sherpa-onnx-v1.10.28-android.aar"
 
       - name: Download Persian Piper Model (fa_IR-amir-medium)
         run: |
