@@ -23,6 +23,16 @@ jobs:
         run: |
           mkdir -p app/libs
           rm -f app/libs/sherpa-onnx.aar
+          AAR_URL=$(curl -sL "https://api.github.com/repos/k2-fsa/sherpa-onnx/releases/latest" | grep -oE '"browser_download_url": *"[^"]+\.aar"' | head -n 1 | cut -d '"' -f 4)
+          if [ -z "$AAR_URL" ]; then
+            echo "No .aar found directly. Available android assets:"
+            curl -sL "https://api.github.com/repos/k2-fsa/sherpa-onnx/releases/latest" | grep "browser_download_url" | grep -iE "android|jni|aar"
+            exit 1
+          fi
+          echo "Downloading from: $AAR_URL"
+          curl -fSL -o app/libs/sherpa-onnx.aar "$AAR_URL"
+          ls -lh app/libs/sherpa-onnx.aar
+          
           AAR_URL=$(curl -sL "https://api.github.com/repos/k2-fsa/sherpa-onnx/releases/latest" | grep "browser_download_url" | grep "sherpa-onnx-.*\.aar" | head -n 1 | cut -d '"' -f 4)
           echo "Downloading from: $AAR_URL"
           curl -fSL -o app/libs/sherpa-onnx.aar "$AAR_URL"
