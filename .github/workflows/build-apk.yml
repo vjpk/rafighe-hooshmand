@@ -35,13 +35,19 @@ jobs:
           rm -rf temp_sherpa
           ls -lh app/libs/ app/src/main/java/com/k2fsa/sherpa/onnx/
 
-      - name: Download Persian Piper Model (fa_IR-amir-medium)
+      - name: Download Persian Piper Female Model (fa_IR-magnoliasis-medium)
         run: |
           mkdir -p app/src/main/assets/model
+          # دریافت پوشه espeak-ng-data و tokens.txt از پکیج آماده فارسی
           curl -fSL -o model.tar.bz2 "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-fa_IR-amir-medium.tar.bz2"
           tar -xjf model.tar.bz2
           cp -r vits-piper-fa_IR-amir-medium/* app/src/main/assets/model/
           rm -rf model.tar.bz2 vits-piper-fa_IR-amir-medium
+          # حذف مدل مرد و جایگزینی با مدل زن (magnoliasis)
+          rm -f app/src/main/assets/model/fa_IR-amir-medium.onnx
+          rm -f app/src/main/assets/model/fa_IR-amir-medium.onnx.json
+          curl -fSL -o app/src/main/assets/model/fa_IR-magnoliasis-medium.onnx "https://huggingface.co/rhasspy/piper-voices/resolve/main/fa/fa_IR/magnoliasis/medium/fa_IR-magnoliasis-medium.onnx"
+          curl -fSL -o app/src/main/assets/model/fa_IR-magnoliasis-medium.onnx.json "https://huggingface.co/rhasspy/piper-voices/resolve/main/fa/fa_IR/magnoliasis/medium/fa_IR-magnoliasis-medium.onnx.json"
           ls -lh app/src/main/assets/model/
 
       - name: Build Debug APK
