@@ -13,7 +13,6 @@ import android.webkit.WebChromeClient
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
-import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
@@ -102,22 +101,16 @@ class MainActivity : AppCompatActivity() {
 
             val modelConfig = OfflineTtsModelConfig(
                 vits = vitsConfig,
-                numThreads = 2,
+                numThreads = 4,
                 debug = false
             )
 
             val ttsConfig = OfflineTtsConfig(model = modelConfig)
             tts = OfflineTts(assetManager = null, config = ttsConfig)
             isTtsReady = true
-            runOnUiThread {
-                Toast.makeText(this, "TTS Ready!", Toast.LENGTH_LONG).show()
-            }
         } catch (e: Throwable) {
             e.printStackTrace()
             isTtsReady = false
-            runOnUiThread {
-                Toast.makeText(this, "TTS Error: ${e.message}", Toast.LENGTH_LONG).show()
-            }
         }
     }
 
@@ -140,22 +133,25 @@ class MainActivity : AppCompatActivity() {
 
     inner class AndroidTTSBridge {
         @JavascriptInterface
-        fun speak(text: String) {
-            runOnUiThread {
-                Toast.makeText(this@MainActivity, "Speak: $text (ready=$isTtsReady)", Toast.LENGTH_SHORT).show()
-            }
+        fun speak(text: String, speed: Float = 1.0f, pitch: Float = 1.0f) {
             if (!isTtsReady || tts == null || text.isBlank()) return
 
             thread {
                 try {
                     stop()
-                    val audio = tts?.generate(text = text, sid = 0, speed = 1.0f) ?: return@thread
-                    val sampleRate = audio.sampleRate
+                    // سرعت خواندن
+                    val safeSpeed = speed.coerceIn(0.5f, 2.0f)
+                    val audio = tts?.generate(text = text, sid = 0, speed = safeSpeed) ?: return@thread
+                    val baseSampleRate = audio.sampleRate
                     val samples = audio.samples
                     if (samples.isEmpty()) return@thread
 
+                    // اعمال زیر و بمی (Pitch) برای بچگانه/نازک کردن صدا روی خروجی AudioTrack
+                    val safePitch = pitch.coerceIn(0.8f, 1.8f)
+                    val playbackSampleRate = (baseSampleRate * safePitch).toInt()
+
                     val minBufferSize = AudioTrack.getMinBufferSize(
-                        sampleRate,
+                        playbackSampleRate,
                         AudioFormat.CHANNEL_OUT_MONO,
                         AudioFormat.ENCODING_PCM_FLOAT
                     )
@@ -170,7 +166,7 @@ class MainActivity : AppCompatActivity() {
                         .setAudioFormat(
                             AudioFormat.Builder()
                                 .setEncoding(AudioFormat.ENCODING_PCM_FLOAT)
-                                .setSampleRate(sampleRate)
+                                .setSampleRate(playbackSampleRate)
                                 .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
                                 .build()
                         )
