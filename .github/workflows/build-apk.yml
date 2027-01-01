@@ -1,8 +1,8 @@
-name: Build Offline TTS APK
+name: Build APK
 
 on:
   push:
-    branches: [ main ]
+    branches: [ "main" ]
   workflow_dispatch:
 
 jobs:
@@ -25,58 +25,27 @@ jobs:
           rm -f app/libs/sherpa-onnx.aar
           curl -fSL -o sherpa-onnx.tar.bz2 "https://github.com/k2-fsa/sherpa-onnx/releases/download/v1.10.28/sherpa-onnx-v1.10.28-android.tar.bz2"
           tar -xjf sherpa-onnx.tar.bz2
-          find . -maxdepth 4 -ls
           find . -name "*.jar" -exec cp {} app/libs/ \;
           find . -name "*.aar" -exec cp {} app/libs/ \;
           if [ -d "jniLibs" ]; then cp -r jniLibs/* app/src/main/jniLibs/; fi
           rm -rf sherpa-onnx.tar.bz2
           ls -lh app/libs/
-          
-          curl -fSL -o sherpa-onnx.tar.bz2 "https://github.com/k2-fsa/sherpa-onnx/releases/download/v1.10.28/sherpa-onnx-v1.10.28-android.tar.bz2"
-          tar -xjf sherpa-onnx.tar.bz2
-          find . -maxdepth 4 -ls
-          find . -name "*.jar" -exec cp {} app/libs/ \;
-          find . -name "*.aar" -exec cp {} app/libs/ \;
-          if [ -d "jniLibs" ]; then cp -r jniLibs/* app/src/main/jniLibs/; fi
-          rm -rf sherpa-onnx.tar.bz2
-          ls -lh app/libs/
-          
-          curl -fSL -o sherpa-onnx.tar.bz2 "https://github.com/k2-fsa/sherpa-onnx/releases/download/v1.10.28/sherpa-onnx-v1.10.28-android.tar.bz2"
-          tar -xjf sherpa-onnx.tar.bz2
-          find . -name "*.aar" -exec cp {} app/libs/sherpa-onnx.aar \;
-          rm -rf sherpa-onnx.tar.bz2 sherpa-onnx-v1.10.28-android
-          ls -lh app/libs/sherpa-onnx.aar
-          
-          AAR_URL=$(curl -sL "https://api.github.com/repos/k2-fsa/sherpa-onnx/releases/latest" | grep -oE '"browser_download_url": *"[^"]+\.aar"' | head -n 1 | cut -d '"' -f 4)
-          if [ -z "$AAR_URL" ]; then
-            echo "No .aar found directly. Available android assets:"
-            curl -sL "https://api.github.com/repos/k2-fsa/sherpa-onnx/releases/latest" | grep "browser_download_url" | grep -iE "android|jni|aar"
-            exit 1
-          fi
-          echo "Downloading from: $AAR_URL"
-          curl -fSL -o app/libs/sherpa-onnx.aar "$AAR_URL"
-          ls -lh app/libs/sherpa-onnx.aar
-          
-          AAR_URL=$(curl -sL "https://api.github.com/repos/k2-fsa/sherpa-onnx/releases/latest" | grep "browser_download_url" | grep "sherpa-onnx-.*\.aar" | head -n 1 | cut -d '"' -f 4)
-          echo "Downloading from: $AAR_URL"
-          curl -fSL -o app/libs/sherpa-onnx.aar "$AAR_URL"
-          ls -lh app/libs/sherpa-onnx.aar
-          
 
       - name: Download Persian Piper Model (fa_IR-amir-medium)
         run: |
           mkdir -p app/src/main/assets/model
-          curl -L -o app/src/main/assets/model/fa_IR-amir-medium.onnx "https://huggingface.co/rhasspy/piper-voices/resolve/main/fa/fa_IR/amir/medium/fa_IR-amir-medium.onnx"
-          curl -L -o app/src/main/assets/model/fa_IR-amir-medium.onnx.json "https://huggingface.co/rhasspy/piper-voices/resolve/main/fa/fa_IR/amir/medium/fa_IR-amir-medium.onnx.json"
+          curl -fSL -o app/src/main/assets/model/fa_IR-amir-medium.onnx "https://huggingface.co/rhasspy/piper-voices/resolve/main/fa/fa_IR/amir/medium/fa_IR-amir-medium.onnx"
+          curl -fSL -o app/src/main/assets/model/fa_IR-amir-medium.onnx.json "https://huggingface.co/rhasspy/piper-voices/resolve/main/fa/fa_IR/amir/medium/fa_IR-amir-medium.onnx.json"
 
       - name: Build Debug APK
         run: |
-          gradle wrapper --gradle-version 8.2
-          ./gradlew assembleDebug --no-daemon
+          gradle wrapper --gradle-version 8.5
+          chmod +x gradlew
+          ./gradlew assembleDebug
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: rafighe-hooshmand-offline-tts-apk
+          name: app-debug
           path: app/build/outputs/apk/debug/app-debug.apk
           
