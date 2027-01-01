@@ -23,6 +23,12 @@ jobs:
         run: |
           mkdir -p app/libs
           rm -f app/libs/sherpa-onnx.aar
+          curl -fSL -o sherpa-onnx.tar.bz2 "https://github.com/k2-fsa/sherpa-onnx/releases/download/v1.10.28/sherpa-onnx-v1.10.28-android.tar.bz2"
+          tar -xjf sherpa-onnx.tar.bz2
+          find . -name "*.aar" -exec cp {} app/libs/sherpa-onnx.aar \;
+          rm -rf sherpa-onnx.tar.bz2 sherpa-onnx-v1.10.28-android
+          ls -lh app/libs/sherpa-onnx.aar
+          
           AAR_URL=$(curl -sL "https://api.github.com/repos/k2-fsa/sherpa-onnx/releases/latest" | grep -oE '"browser_download_url": *"[^"]+\.aar"' | head -n 1 | cut -d '"' -f 4)
           if [ -z "$AAR_URL" ]; then
             echo "No .aar found directly. Available android assets:"
