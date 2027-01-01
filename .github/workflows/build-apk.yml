@@ -35,57 +35,14 @@ jobs:
           rm -rf temp_sherpa
           ls -lh app/libs/ app/src/main/java/com/k2fsa/sherpa/onnx/
 
-      - name: Download Persian Piper Female Model (fa_IR-magnoliasis-medium)
+      - name: Download Persian Piper Model (fa_IR-amir-medium)
         run: |
           rm -rf app/src/main/assets/model
           mkdir -p app/src/main/assets/model
-          # دریافت پوشه espeak-ng-data از پکیج آماده فارسی
           curl -fSL -o model.tar.bz2 "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-fa_IR-amir-medium.tar.bz2"
           tar -xjf model.tar.bz2
           cp -r vits-piper-fa_IR-amir-medium/* app/src/main/assets/model/
           rm -rf model.tar.bz2 vits-piper-fa_IR-amir-medium
-          # حذف مدل امیر و دانلود مدل زن (magnoliasis)
-          rm -f app/src/main/assets/model/*.onnx
-          rm -f app/src/main/assets/model/*.onnx.json
-          curl -fSL -o app/src/main/assets/model/fa_IR-magnoliasis-medium.onnx "https://huggingface.co/rhasspy/piper-voices/resolve/main/fa/fa_IR/magnoliasis/medium/fa_IR-magnoliasis-medium.onnx"
-          curl -fSL -o app/src/main/assets/model/fa_IR-magnoliasis-medium.onnx.json "https://huggingface.co/rhasspy/piper-voices/resolve/main/fa/fa_IR/magnoliasis/medium/fa_IR-magnoliasis-medium.onnx.json"
-          # نصب onnx برای تزریق متادیتای رسمی Sherpa-ONNX
-          pip install -q onnx
-          # تولید tokens.txt و تزریق متادیتا داخل فایل onnx
-          python3 -c "
-          import json
-          import onnx
-
-          json_path = 'app/src/main/assets/model/fa_IR-magnoliasis-medium.onnx.json'
-          onnx_path = 'app/src/main/assets/model/fa_IR-magnoliasis-medium.onnx'
-          tokens_path = 'app/src/main/assets/model/tokens.txt'
-
-          with open(json_path, 'r', encoding='utf-8') as f:
-              data = json.load(f)
-
-          id_map = data['phoneme_id_map']
-          with open(tokens_path, 'w', encoding='utf-8') as out:
-              for token, ids in sorted(id_map.items(), key=lambda x: x[1][0]):
-                  out.write(f'{token} {ids[0]}\n')
-
-          model = onnx.load(onnx_path)
-          meta = {
-              'model_type': 'vits',
-              'comment': 'piper',
-              'language': data['language']['name_english'],
-              'voice': data['espeak']['voice'],
-              'has_espeak': '1',
-              'n_speakers': str(data['num_speakers']),
-              'sample_rate': str(data['audio']['sample_rate']),
-          }
-          for k, v in meta.items():
-              p = model.metadata_props.add()
-              p.key = k
-              p.value = str(v)
-
-          onnx.save(model, onnx_path)
-          print('Metadata added successfully:', meta)
-          "
           ls -lh app/src/main/assets/model/
 
       - name: Build Debug APK
