@@ -30,12 +30,13 @@ class MainActivity : AppCompatActivity() {
     private var audioTrack: AudioTrack? = null
     private var tts: OfflineTts? = null
     private var isTtsReady = false
+    @Volatile
+    private var isStopped = false
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        // گرفتن مجوز میکروفون
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO)
             != PackageManager.PERMISSION_GRANTED
         ) {
@@ -46,7 +47,6 @@ class MainActivity : AppCompatActivity() {
             )
         }
 
-        // راه‌اندازی موتور آفلاین Sherpa-ONNX در پس‌زمینه
         thread {
             initOfflineTts()
         }
@@ -70,10 +70,7 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        // پل ارتباطی بین فایل HTML و اندروید
         webView.addJavascriptInterface(AndroidTTSBridge(), "AndroidTTS")
-
-        // بارگذاری برنامه از پوشه assets
         webView.loadUrl("file:///android_asset/index.html")
     }
 
@@ -139,15 +136,11 @@ class MainActivity : AppCompatActivity() {
             thread {
                 try {
                     stop()
-                    // سرعت خواندن
-                    val safeSpeed = speed.coerceIn(0.5f, 2.0f)
-                    val audio = tts?.generate(text = text, sid = 0, speed = safeSpeed) ?: return@thread
-                    val baseSampleRate = audio.sampleRate
-                    val samples = audio.samples
-                    if (samples.isEmpty()) return@thread
+                    isStopped = false
 
-                    // اعمال زیر و بمی (Pitch) برای بچگانه/نازک کردن صدا روی خروجی AudioTrack
+                    val safeSpeed = speed.coerceIn(0.5f, 2.0f)
                     val safePitch = pitch.coerceIn(0.8f, 1.8f)
+                    val baseSampleRate = tts?.sampleRate() ?: 22050
                     val playbackSampleRate = (baseSampleRate * safePitch).toInt()
 
                     val minBufferSize = AudioTrack.getMinBufferSize(
@@ -156,7 +149,7 @@ class MainActivity : AppCompatActivity() {
                         AudioFormat.ENCODING_PCM_FLOAT
                     )
 
-                    audioTrack = AudioTrack.Builder()
+                    val track = AudioTrack.Builder()
                         .setAudioAttributes(
                             AudioAttributes.Builder()
                                 .setUsage(AudioAttributes.USAGE_MEDIA)
@@ -170,12 +163,28 @@ class MainActivity : AppCompatActivity() {
                                 .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
                                 .build()
                         )
-                        .setBufferSizeInBytes(maxOf(minBufferSize, samples.size * 4))
-                        .setTransferMode(AudioTrack.MODE_STATIC)
+                        .setBufferSizeInBytes(maxOf(minBufferSize * 2, 16384))
+                        .setTransferMode(AudioTrack.MODE_STREAM)
                         .build()
 
-                    audioTrack?.write(samples, 0, samples.size, AudioTrack.WRITE_BLOCKING)
-                    audioTrack?.play()
+                    audioTrack = track
+                    track.play()
+
+                    // پخش لحظه‌ای (Streaming): به محض آماده شدن اولین کلمات، بلافاصله پخش می‌شود
+                    tts?.generateWithCallback(
+                        text = text,
+                        sid = 0,
+                        speed = safeSpeed
+                    ) { samples ->
+                        if (isStopped) {
+                            0
+                        } else {
+                            if (samples.isNotEmpty()) {
+                                track.write(samples, 0, samples.size, AudioTrack.WRITE_BLOCKING)
+                            }
+                            1
+                        }
+                    }
                 } catch (e: Throwable) {
                     e.printStackTrace()
                 }
@@ -184,7 +193,10 @@ class MainActivity : AppCompatActivity() {
 
         @JavascriptInterface
         fun stop() {
+            isStopped = true
             try {
+                audioTrack?.pause()
+                audioTrack?.flush()
                 audioTrack?.stop()
                 audioTrack?.release()
                 audioTrack = null
@@ -194,6 +206,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        isStopped = true
         try {
             audioTrack?.stop()
             audioTrack?.release()
