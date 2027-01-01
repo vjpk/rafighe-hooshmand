@@ -37,15 +37,16 @@ jobs:
 
       - name: Download Persian Piper Female Model (fa_IR-magnoliasis-medium)
         run: |
+          rm -rf app/src/main/assets/model
           mkdir -p app/src/main/assets/model
           # دریافت پوشه espeak-ng-data و tokens.txt از پکیج آماده فارسی
           curl -fSL -o model.tar.bz2 "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-fa_IR-amir-medium.tar.bz2"
           tar -xjf model.tar.bz2
           cp -r vits-piper-fa_IR-amir-medium/* app/src/main/assets/model/
           rm -rf model.tar.bz2 vits-piper-fa_IR-amir-medium
-          # حذف مدل مرد و جایگزینی با مدل زن (magnoliasis)
-          rm -f app/src/main/assets/model/fa_IR-amir-medium.onnx
-          rm -f app/src/main/assets/model/fa_IR-amir-medium.onnx.json
+          # حذف کامل مدل مرد و دانلود فقط مدل زن (magnoliasis)
+          rm -f app/src/main/assets/model/*.onnx
+          rm -f app/src/main/assets/model/*.onnx.json
           curl -fSL -o app/src/main/assets/model/fa_IR-magnoliasis-medium.onnx "https://huggingface.co/rhasspy/piper-voices/resolve/main/fa/fa_IR/magnoliasis/medium/fa_IR-magnoliasis-medium.onnx"
           curl -fSL -o app/src/main/assets/model/fa_IR-magnoliasis-medium.onnx.json "https://huggingface.co/rhasspy/piper-voices/resolve/main/fa/fa_IR/magnoliasis/medium/fa_IR-magnoliasis-medium.onnx.json"
           ls -lh app/src/main/assets/model/
