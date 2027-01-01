@@ -27,11 +27,13 @@ import kotlin.concurrent.thread
 class MainActivity : AppCompatActivity() {
 
     private lateinit var webView: WebView
+    private val audioLock = Any()
     private var audioTrack: AudioTrack? = null
     private var tts: OfflineTts? = null
+    @Volatile
     private var isTtsReady = false
     @Volatile
-    private var isStopped = false
+    private var speakSessionId = 0
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -77,16 +79,11 @@ class MainActivity : AppCompatActivity() {
     private fun initOfflineTts() {
         try {
             val modelDir = File(filesDir, "model")
-            if (!modelDir.exists()) {
-                copyAssetFolder("model", modelDir)
-            }
-
             val modelFile = File(modelDir, "fa_IR-magnoliasis-medium.onnx")
-         
             val tokensFile = File(modelDir, "tokens.txt")
             val espeakDir = File(modelDir, "espeak-ng-data")
 
-            if (!modelFile.exists() || !tokensFile.exists() || !espeakDir.exists()) {
+            if (!modelDir.exists() || !modelFile.exists() || !tokensFile.exists() || !espeakDir.exists()) {
                 modelDir.deleteRecursively()
                 copyAssetFolder("model", modelDir)
             }
@@ -129,16 +126,30 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun releaseAudioTrackLocked() {
+        try {
+            audioTrack?.pause()
+            audioTrack?.flush()
+            audioTrack?.stop()
+        } catch (_: Throwable) {
+        }
+        try {
+            audioTrack?.release()
+        } catch (_: Throwable) {
+        }
+        audioTrack = null
+    }
+
     inner class AndroidTTSBridge {
         @JavascriptInterface
         fun speak(text: String, speed: Float = 1.0f, pitch: Float = 1.0f) {
             if (!isTtsReady || tts == null || text.isBlank()) return
 
-            thread {
-                try {
-                    stop()
-                    isStopped = false
+            val currentSession = ++speakSessionId
 
+            thread {
+                var localTrack: AudioTrack? = null
+                try {
                     val safeSpeed = speed.coerceIn(0.5f, 2.0f)
                     val safePitch = pitch.coerceIn(0.8f, 1.8f)
                     val baseSampleRate = tts?.sampleRate() ?: 22050
@@ -168,22 +179,37 @@ class MainActivity : AppCompatActivity() {
                         .setTransferMode(AudioTrack.MODE_STREAM)
                         .build()
 
-                    audioTrack = track
-                    track.play()
+                    synchronized(audioLock) {
+                        if (currentSession != speakSessionId) {
+                            track.release()
+                            return@thread
+                        }
+                        releaseAudioTrackLocked()
+                        audioTrack = track
+                        localTrack = track
+                        track.play()
+                    }
 
-                    // پخش لحظه‌ای (Streaming): به محض آماده شدن اولین کلمات، بلافاصله پخش می‌شود
                     tts?.generateWithCallback(
                         text = text,
                         sid = 0,
                         speed = safeSpeed
                     ) { samples ->
-                        if (isStopped) {
+                        if (currentSession != speakSessionId) {
                             0
                         } else {
                             if (samples.isNotEmpty()) {
-                                track.write(samples, 0, samples.size, AudioTrack.WRITE_BLOCKING)
+                                synchronized(audioLock) {
+                                    if (currentSession == speakSessionId && audioTrack === localTrack) {
+                                        try {
+                                            localTrack?.write(samples, 0, samples.size, AudioTrack.WRITE_BLOCKING)
+                                        } catch (_: Throwable) {
+                                            return@synchronized 0
+                                        }
+                                    }
+                                }
                             }
-                            1
+                            if (currentSession == speakSessionId) 1 else 0
                         }
                     }
                 } catch (e: Throwable) {
@@ -194,24 +220,19 @@ class MainActivity : AppCompatActivity() {
 
         @JavascriptInterface
         fun stop() {
-            isStopped = true
-            try {
-                audioTrack?.pause()
-                audioTrack?.flush()
-                audioTrack?.stop()
-                audioTrack?.release()
-                audioTrack = null
-            } catch (_: Throwable) {
+            speakSessionId++
+            synchronized(audioLock) {
+                releaseAudioTrackLocked()
             }
         }
     }
 
     override fun onDestroy() {
-        isStopped = true
+        speakSessionId++
+        synchronized(audioLock) {
+            releaseAudioTrackLocked()
+        }
         try {
-            audioTrack?.stop()
-            audioTrack?.release()
-            audioTrack = null
             tts?.release()
         } catch (_: Throwable) {
         }
