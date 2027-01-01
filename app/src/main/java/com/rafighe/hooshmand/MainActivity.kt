@@ -13,6 +13,7 @@ import android.webkit.WebChromeClient
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
@@ -76,10 +77,16 @@ class MainActivity : AppCompatActivity() {
         webView.loadUrl("file:///android_asset/index.html")
     }
 
+    private fun showToast(msg: String) {
+        runOnUiThread {
+            Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
+        }
+    }
+
     private fun initOfflineTts() {
         try {
             val modelDir = File(filesDir, "model")
-            val modelFile = File(modelDir, "fa_IR-magnoliasis-medium.onnx")
+            val modelFile = File(modelDir, "fa_IR-amir-medium.onnx")
             val tokensFile = File(modelDir, "tokens.txt")
             val espeakDir = File(modelDir, "espeak-ng-data")
 
@@ -96,7 +103,7 @@ class MainActivity : AppCompatActivity() {
 
             val modelConfig = OfflineTtsModelConfig(
                 vits = vitsConfig,
-                numThreads = 4,
+                numThreads = 2,
                 debug = false
             )
 
@@ -106,6 +113,7 @@ class MainActivity : AppCompatActivity() {
         } catch (e: Throwable) {
             e.printStackTrace()
             isTtsReady = false
+            showToast("TTS Init Error: ${e.message}")
         }
     }
 
@@ -148,18 +156,20 @@ class MainActivity : AppCompatActivity() {
             val currentSession = ++speakSessionId
 
             thread {
-                var localTrack: AudioTrack? = null
                 try {
                     val safeSpeed = speed.coerceIn(0.5f, 2.0f)
                     val safePitch = pitch.coerceIn(0.8f, 1.8f)
-                    val baseSampleRate = tts?.sampleRate() ?: 22050
-                    val playbackSampleRate = (baseSampleRate * safePitch).toInt()
 
-                    val minBufferSize = AudioTrack.getMinBufferSize(
-                        playbackSampleRate,
-                        AudioFormat.CHANNEL_OUT_MONO,
-                        AudioFormat.ENCODING_PCM_FLOAT
-                    )
+                    val audio = tts?.generate(
+                        text = text,
+                        sid = 0,
+                        speed = safeSpeed
+                    ) ?: return@thread
+
+                    if (currentSession != speakSessionId || audio.samples.isEmpty()) return@thread
+
+                    val playbackSampleRate = (audio.sampleRate * safePitch).toInt()
+                    val bufferSizeInBytes = audio.samples.size * 4
 
                     val track = AudioTrack.Builder()
                         .setAudioAttributes(
@@ -175,8 +185,8 @@ class MainActivity : AppCompatActivity() {
                                 .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
                                 .build()
                         )
-                        .setBufferSizeInBytes(maxOf(minBufferSize * 2, 16384))
-                        .setTransferMode(AudioTrack.MODE_STREAM)
+                        .setBufferSizeInBytes(bufferSizeInBytes)
+                        .setTransferMode(AudioTrack.MODE_STATIC)
                         .build()
 
                     synchronized(audioLock) {
@@ -186,33 +196,12 @@ class MainActivity : AppCompatActivity() {
                         }
                         releaseAudioTrackLocked()
                         audioTrack = track
-                        localTrack = track
+                        track.write(audio.samples, 0, audio.samples.size, AudioTrack.WRITE_BLOCKING)
                         track.play()
-                    }
-
-                    tts?.generateWithCallback(
-                        text = text,
-                        sid = 0,
-                        speed = safeSpeed
-                    ) { samples ->
-                        var keepGoing = 1
-                        if (currentSession != speakSessionId) {
-                            keepGoing = 0
-                        } else if (samples.isNotEmpty()) {
-                            synchronized(audioLock) {
-                                if (currentSession == speakSessionId && audioTrack === localTrack) {
-                                    try {
-                                        localTrack?.write(samples, 0, samples.size, AudioTrack.WRITE_BLOCKING)
-                                    } catch (_: Throwable) {
-                                        keepGoing = 0
-                                    }
-                                }
-                            }
-                        }
-                        keepGoing
                     }
                 } catch (e: Throwable) {
                     e.printStackTrace()
+                    showToast("Speak Error: ${e.message}")
                 }
             }
         }
