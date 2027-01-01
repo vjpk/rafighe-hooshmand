@@ -170,6 +170,7 @@ class MainActivity : AppCompatActivity() {
                     audioTrack = track
                     track.play()
 
+                    // پخش لحظه‌ای (Streaming): به محض آماده شدن اولین کلمات، بلافاصله پخش می‌شود
                     tts?.generateWithCallback(
                         text = text,
                         sid = 0,
