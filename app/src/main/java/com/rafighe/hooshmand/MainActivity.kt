@@ -195,22 +195,21 @@ class MainActivity : AppCompatActivity() {
                         sid = 0,
                         speed = safeSpeed
                     ) { samples ->
+                        var keepGoing = 1
                         if (currentSession != speakSessionId) {
-                            0
-                        } else {
-                            if (samples.isNotEmpty()) {
-                                synchronized(audioLock) {
-                                    if (currentSession == speakSessionId && audioTrack === localTrack) {
-                                        try {
-                                            localTrack?.write(samples, 0, samples.size, AudioTrack.WRITE_BLOCKING)
-                                        } catch (_: Throwable) {
-                                            return@synchronized 0
-                                        }
+                            keepGoing = 0
+                        } else if (samples.isNotEmpty()) {
+                            synchronized(audioLock) {
+                                if (currentSession == speakSessionId && audioTrack === localTrack) {
+                                    try {
+                                        localTrack?.write(samples, 0, samples.size, AudioTrack.WRITE_BLOCKING)
+                                    } catch (_: Throwable) {
+                                        keepGoing = 0
                                     }
                                 }
                             }
-                            if (currentSession == speakSessionId) 1 else 0
                         }
+                        keepGoing
                     }
                 } catch (e: Throwable) {
                     e.printStackTrace()
